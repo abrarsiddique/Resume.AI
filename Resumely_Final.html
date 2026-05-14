@@ -1,0 +1,2846 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Resumely - Modern Resume Maker</title>
+    <!-- Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link
+        href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Playfair+Display:ital,wght@0,400;0,600;1,400&display=swap"
+        rel="stylesheet">
+    <!-- PDF Generation Libraries -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <!-- DOMPurify for Sanitization -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/dompurify/3.0.6/purify.min.js"></script>
+    <!-- SortableJS for Drag & Drop -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/Sortable/1.15.0/Sortable.min.js"></script>
+    <style>
+        /* CSS Variables */
+        :root {
+            --primary: #2563eb;
+            --primary-hover: #1d4ed8;
+            --primary-light: #eff6ff;
+            --bg: #f1f5f9;
+            --bg-light: #f8fafc;
+            --surface: #ffffff;
+            --text: #0f172a;
+            --text-muted: #64748b;
+            --border: #e2e8f0;
+            --danger: #ef4444;
+            --danger-light: #fee2e2;
+            --success: #10b981;
+            --density-factor: 1;
+        }
+
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: var(--bg);
+            color: var(--text);
+            margin: 0;
+            display: flex;
+            height: 100vh;
+            overflow: hidden;
+        }
+
+        /* App Layout */
+        .app-container {
+            display: flex;
+            width: 100%;
+            height: 100%;
+        }
+
+        .sidebar {
+            width: 450px;
+            background: var(--surface);
+            border-right: 1px solid var(--border);
+            padding: 0;
+            overflow-y: auto;
+            box-shadow: 2px 0 15px rgba(0, 0, 0, 0.03);
+            display: flex;
+            flex-direction: column;
+            z-index: 10;
+            position: relative;
+            min-width: 320px;
+            max-width: 600px;
+        }
+
+        .sidebar-resizer {
+            position: absolute;
+            right: -8px;
+            top: 0;
+            width: 16px;
+            height: 100%;
+            cursor: col-resize;
+            z-index: 100;
+            background: transparent;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: all 0.3s ease;
+        }
+
+        .sidebar-resizer::after {
+            content: '';
+            width: 4px;
+            height: 40px;
+            background: var(--border);
+            border-radius: 4px;
+            opacity: 0;
+            transition: opacity 0.3s ease, background 0.3s ease;
+        }
+
+        .sidebar-resizer:hover::after,
+        .sidebar-resizer.resizing::after {
+            opacity: 1;
+            background: var(--primary);
+        }
+
+        .sidebar-resizer:hover {
+            background: rgba(37, 99, 235, 0.05);
+        }
+
+        .sidebar-header {
+            padding: 1.5rem 2rem;
+            border-bottom: 1px solid var(--border);
+            position: sticky;
+            top: 0;
+            background: var(--surface);
+            z-index: 10;
+            display: flex;
+            align-items: center;
+            gap: 1rem;
+        }
+
+        .header-text-group {
+            display: flex;
+            flex-direction: column;
+            gap: 2px;
+        }
+
+        .sidebar-header h1 {
+            margin: 0;
+            font-size: 24px;
+            font-weight: 700;
+            color: var(--primary);
+            line-height: 1.1;
+            letter-spacing: -0.5px;
+        }
+
+        .app-tagline {
+            font-size: 13px;
+            color: var(--text-muted);
+            margin: 0;
+            font-weight: 500;
+            letter-spacing: 0.1px;
+        }
+
+        .sidebar-content {
+            padding: 2rem;
+            flex: 1;
+        }
+
+        .sidebar-footer {
+            padding: 1.5rem 2rem;
+            border-top: 1px solid var(--border);
+            background: var(--surface);
+            position: sticky;
+            bottom: 0;
+            display: flex;
+            gap: 1rem;
+        }
+
+        .preview-area {
+            flex: 1;
+            padding: 2rem;
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+            background: var(--bg);
+        }
+
+        /* Form Styles */
+        .form-group {
+            margin-bottom: 1.25rem;
+        }
+
+        .row {
+            display: flex;
+            gap: 1rem;
+        }
+
+        .col {
+            flex: 1;
+        }
+
+        label {
+            display: block;
+            font-weight: 500;
+            margin-bottom: 0.5rem;
+            font-size: 0.875rem;
+            color: var(--text);
+        }
+
+        input,
+        textarea,
+        select {
+            width: 100%;
+            padding: 0.75rem;
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            font-family: inherit;
+            font-size: 0.95rem;
+            box-sizing: border-box;
+            transition: all 0.2s;
+            background: var(--bg-light);
+        }
+
+        input:focus,
+        textarea:focus,
+        select:focus {
+            outline: none;
+            border-color: var(--primary);
+            background: white;
+            box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.1);
+        }
+
+        input:invalid,
+        textarea:invalid {
+            border-color: var(--danger);
+            background-color: var(--danger-light);
+        }
+
+        .toast-container {
+            position: fixed;
+            bottom: 20px;
+            right: 20px;
+            background: var(--success);
+            color: white;
+            padding: 10px 20px;
+            border-radius: 8px;
+            font-weight: 500;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+            opacity: 0;
+            transition: opacity 0.3s ease;
+            pointer-events: none;
+            z-index: 100;
+        }
+        .toast-container.show {
+            opacity: 1;
+        }
+
+        /* Density Classes */
+        .resume-container.density-compact { --density-factor: 0.7; }
+        .resume-container.density-normal { --density-factor: 1; }
+        .resume-container.density-spaced { --density-factor: 1.35; }
+
+        button {
+            background: var(--primary);
+            color: white;
+            border: none;
+            padding: 0.75rem 1.5rem;
+            border-radius: 8px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: background 0.2s;
+            font-size: 1rem;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 0.5rem;
+        }
+
+        button:hover {
+            background: var(--primary-hover);
+        }
+
+        .btn-secondary {
+            background: white;
+            color: var(--text-muted);
+            border: 1px solid var(--border);
+        }
+
+        .btn-secondary:hover {
+            background: var(--bg-light);
+            border-color: var(--text-muted);
+        }
+
+        .btn-danger {
+            background: white;
+            color: var(--danger);
+            border: 1px solid var(--danger);
+        }
+
+        .btn-danger:hover {
+            background: var(--danger-light);
+        }
+
+        .btn-outline {
+            background: transparent;
+            color: var(--text-muted);
+            border: 1px dashed var(--border);
+            width: 100%;
+            margin-top: 0.5rem;
+        }
+
+        .btn-outline:hover {
+            border-color: var(--primary);
+            color: var(--primary);
+            background: var(--primary-light);
+        }
+
+        .btn-icon {
+            padding: 0.5rem;
+            border-radius: 6px;
+            background: var(--danger-light);
+            color: var(--danger);
+            border: none;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        .btn-icon:hover {
+            background: #fecaca; /* Slight darken for hover */
+            transform: scale(1.05);
+        }
+
+        .section-title {
+            font-size: 1rem;
+            font-weight: 600;
+            padding: 1rem 1.25rem;
+            background: var(--bg-light);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            color: var(--text);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            cursor: pointer;
+            transition: all 0.2s;
+            margin: 1rem 0 0.5rem 0;
+            user-select: none;
+        }
+
+        .section-title:hover {
+            border-color: var(--primary);
+            background: white;
+        }
+
+        .section-title.active {
+            border-bottom-left-radius: 0;
+            border-bottom-right-radius: 0;
+            background: white;
+            border-color: var(--primary);
+        }
+
+        .section-title .arrow {
+            transition: transform 0.3s;
+            color: var(--text-muted);
+        }
+
+        .section-title.active .arrow {
+            transform: rotate(180deg);
+            color: var(--primary);
+        }
+
+        .section-body {
+            padding: 1.5rem 1.25rem;
+            border: 1px solid var(--primary);
+            border-top: none;
+            border-bottom-left-radius: 8px;
+            border-bottom-right-radius: 8px;
+            margin-bottom: 1rem;
+            display: none;
+        }
+
+        .section-title.active + .section-body {
+            display: block;
+        }
+
+        .badge {
+            background: var(--bg);
+            color: var(--text-muted);
+            padding: 2px 8px;
+            border-radius: 12px;
+            font-size: 0.75rem;
+            font-weight: 700;
+        }
+
+        .dynamic-list {
+            display: flex;
+            flex-direction: column;
+            gap: 1rem;
+        }
+
+        .list-item {
+            border: 1px solid var(--border);
+            padding: 1rem;
+            border-radius: 8px;
+            background: white;
+            position: relative;
+        }
+
+        /* Skills Tags */
+        .skills-input-container {
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            padding: 0.5rem;
+            background: var(--bg-light);
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.5rem;
+            min-height: 44px;
+            align-items: center;
+            transition: all 0.2s;
+        }
+
+        .skills-input-container:focus-within {
+            border-color: var(--primary);
+            background: white;
+            box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.1);
+        }
+
+        .skill-tag {
+            background: #eff6ff;
+            color: var(--primary);
+            padding: 4px 10px;
+            border-radius: 6px;
+            font-size: 0.85rem;
+            font-weight: 500;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            border: 1px solid rgba(37, 99, 235, 0.2);
+        }
+
+        .skill-tag .remove {
+            cursor: pointer;
+            opacity: 0.6;
+            font-size: 1.1rem;
+            line-height: 1;
+        }
+
+        .skill-tag .remove:hover {
+            opacity: 1;
+            color: var(--danger);
+        }
+
+        .skills-input {
+            border: none !important;
+            background: transparent !important;
+            padding: 4px !important;
+            flex: 1;
+            min-width: 120px;
+            box-shadow: none !important;
+        }
+
+        /* Photo Thumbnail */
+        .photo-preview-container {
+            display: flex;
+            align-items: center;
+            gap: 1rem;
+            margin-top: 0.5rem;
+        }
+
+        .photo-thumbnail {
+            width: 50px;
+            height: 50px;
+            border-radius: 50%;
+            object-fit: cover;
+            border: 2px solid var(--border);
+            background: #f1f5f9;
+        }
+
+        /* Template Picker */
+        .template-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(80px, 1fr));
+            gap: 0.75rem;
+            margin-top: 0.5rem;
+        }
+
+        .template-card {
+            border: 2px solid var(--border);
+            border-radius: 8px;
+            padding: 4px;
+            cursor: pointer;
+            transition: all 0.2s;
+            background: white;
+            text-align: center;
+        }
+
+        .template-card:hover {
+            border-color: var(--primary);
+            transform: translateY(-2px);
+        }
+
+        .template-card.active {
+            border-color: var(--primary);
+            background: #eff6ff;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+        }
+
+        .template-thumb {
+            height: 60px;
+            width: 100%;
+            border-radius: 4px;
+            margin-bottom: 4px;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            border: 1px solid #eee;
+        }
+
+        .template-name {
+            font-size: 0.65rem;
+            font-weight: 600;
+            color: var(--text-muted);
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .template-card.active .template-name {
+            color: var(--primary);
+        }
+
+        /* Char Counter */
+        .char-counter {
+            text-align: right;
+            font-size: 0.75rem;
+            color: var(--text-muted);
+            margin-top: 0.25rem;
+        }
+
+        .list-item-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 1rem;
+        }
+
+        .list-item-title {
+            font-weight: 600;
+            font-size: 0.9rem;
+            color: var(--text-muted);
+        }
+
+        /* Preview Area */
+        .preview-header {
+            width: 100%;
+            max-width: 210mm;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin: 0 auto 1.5rem auto;
+            background: white;
+            padding: 1rem 1.5rem;
+            border-radius: 12px;
+            box-sizing: border-box;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05);
+        }
+
+        .template-selector {
+            display: flex;
+            gap: 1rem;
+            align-items: center;
+        }
+
+        /* Resume Container */
+        .resume-wrapper {
+            background: white;
+            box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04);
+            border-radius: 4px;
+            margin: 0 auto 2rem auto;
+            width: fit-content;
+        }
+
+        .resume-container {
+            width: 210mm;
+            /* A4 width */
+            min-height: 297mm;
+            /* A4 height */
+            background: white;
+            box-sizing: border-box;
+        }
+
+        /* === TEMPLATE 1: PLAIN (Minimal, B&W) === */
+        .tpl-1 {
+            padding: 45px;
+            color: var(--body-color);
+        }
+
+        .tpl-1 h1 {
+            font-size: 32px;
+            margin: 0 0 10px;
+            text-align: center;
+            font-weight: 600;
+            letter-spacing: 1px;
+            color: var(--heading-color);
+        }
+
+        .tpl-1 .headline {
+            text-align: center;
+            font-size: 16px;
+            margin-bottom: 10px;
+            font-style: italic;
+            color: var(--muted-color);
+        }
+
+        .tpl-1 .contact-info {
+            text-align: center;
+            font-size: 13px;
+            margin-bottom: 25px;
+            border-bottom: 1px solid var(--primary);
+            padding-bottom: 15px;
+            font-family: 'Inter', sans-serif;
+            color: var(--body-color);
+        }
+
+        .tpl-1 .contact-info span {
+            margin: 0 8px;
+        }
+
+        .tpl-1 h2 {
+            font-size: 16px;
+            margin: 0 0 15px;
+            border-bottom: 1px solid var(--primary);
+            padding-bottom: 4px;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 1.5px;
+            font-family: 'Inter', sans-serif;
+            color: var(--heading-color);
+        }
+
+        .tpl-1 a {
+            color: var(--link-color);
+            text-decoration: none;
+        }
+
+        .tpl-1 .summary {
+            font-size: 14px;
+            line-height: 1.6;
+            font-family: 'Inter', sans-serif;
+        }
+
+        .tpl-1 .job,
+        .tpl-1 .edu {
+            font-family: 'Inter', sans-serif;
+            page-break-inside: avoid;
+            break-inside: avoid;
+        }
+
+        .tpl-1 .job-header,
+        .tpl-1 .edu-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: baseline;
+            margin-bottom: 5px;
+        }
+
+        .tpl-1 .job-title {
+            font-weight: 600;
+            font-size: 15px;
+        }
+
+        .tpl-1 .job-company {
+            font-weight: 500;
+            font-style: italic;
+        }
+
+        .tpl-1 .job-dates,
+        .tpl-1 .edu-year {
+            font-size: 13px;
+            color: var(--muted-color);
+        }
+
+        .tpl-1 ul {
+            margin: 8px 0 0 20px;
+            padding: 0;
+            font-size: 13px;
+            line-height: 1.6;
+        }
+
+        .tpl-1 li {
+            margin-bottom: 4px;
+        }
+
+        .tpl-1 .skills-list {
+            font-size: 14px;
+            line-height: 1.6;
+            font-family: 'Inter', sans-serif;
+        }
+
+        /* === TEMPLATE 2: ATTRACTIVE (Modern, Blue & White) === */
+        .tpl-2 {
+            display: flex;
+            min-height: 297mm;
+            color: var(--body-color);
+        }
+
+        .tpl-2 .left-col {
+            width: 33%;
+            background: var(--primary-dark);
+            color: white;
+            padding: 40px 30px;
+            box-sizing: border-box;
+        }
+
+        .tpl-2 .right-col {
+            width: 67%;
+            background: white;
+            padding: 40px 40px;
+            box-sizing: border-box;
+        }
+
+        .tpl-2 .initials-circle {
+            width: 80px;
+            height: 80px;
+            background: rgba(255, 255, 255, 0.2);
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 32px;
+            font-weight: 700;
+            margin-bottom: 30px;
+            border: 2px solid rgba(255, 255, 255, 0.4);
+        }
+
+        .tpl-2 h1 {
+            font-size: 32px;
+            margin: 0 0 8px;
+            color: var(--heading-color);
+            font-weight: 700;
+            line-height: 1.2;
+        }
+
+        .tpl-2 .left-col h1 {
+            color: white;
+        }
+
+        .tpl-2 .headline {
+            font-size: 16px;
+            color: var(--muted-color);
+            margin-bottom: 30px;
+            font-weight: 400;
+        }
+
+        .tpl-2 h2 {
+            font-size: 18px;
+            margin: 0 0 20px;
+            text-transform: uppercase;
+            letter-spacing: 1.5px;
+            font-weight: 600;
+            color: var(--heading-color);
+        }
+
+        .tpl-2 .left-col h2 {
+            color: white;
+            border-bottom: 2px solid rgba(255, 255, 255, 0.2);
+            padding-bottom: 8px;
+            margin-top: 40px;
+        }
+
+        .tpl-2 .right-col h2 {
+            color: var(--primary-dark);
+            border-bottom: 2px solid var(--border);
+            padding-bottom: 8px;
+            position: relative;
+        }
+
+        .tpl-2 .right-col h2::after {
+            content: '';
+            position: absolute;
+            bottom: -2px;
+            left: 0;
+            width: 40px;
+            height: 2px;
+            background: var(--primary);
+        }
+
+        .tpl-2 .contact-item {
+            margin-bottom: 12px;
+            font-size: 13px;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            color: rgba(255, 255, 255, 0.9);
+            word-break: break-all;
+        }
+
+        .tpl-2 .contact-icon {
+            background: rgba(255, 255, 255, 0.15);
+            width: 28px;
+            height: 28px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+        }
+
+        .tpl-2 .contact-item svg {
+            width: 14px;
+            height: 14px;
+            fill: white;
+        }
+
+        .tpl-2 .summary {
+            font-size: 14px;
+            line-height: 1.6;
+        }
+
+        .tpl-2 .left-col .summary {
+            color: rgba(255, 255, 255, 0.9);
+        }
+
+        .tpl-2 .right-col .summary {
+            color: var(--body-color);
+        }
+
+        .tpl-2 .job {
+            position: relative;
+            padding-left: 20px;
+            page-break-inside: avoid;
+            break-inside: avoid;
+        }
+
+        .tpl-2 .job::before {
+            content: '';
+            position: absolute;
+            left: 0;
+            top: 6px;
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: var(--primary);
+            box-shadow: 0 0 0 3px var(--primary-light);
+        }
+
+        .tpl-2 .job::after {
+            content: '';
+            position: absolute;
+            left: 3px;
+            top: 20px;
+            bottom: -15px;
+            width: 2px;
+            background: var(--border);
+        }
+
+        .tpl-2 .job:last-child::after {
+            display: none;
+        }
+
+        .tpl-2 .job-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: baseline;
+            margin-bottom: 4px;
+        }
+
+        .tpl-2 .job-title {
+            font-weight: 600;
+            font-size: 16px;
+            color: var(--heading-color);
+        }
+
+        .tpl-2 .company-name {
+            color: var(--primary);
+            font-weight: 500;
+            margin-left: 8px;
+        }
+
+        .tpl-2 .job-dates {
+            font-size: 14px;
+            color: var(--muted-color);
+            font-weight: 500;
+        }
+
+        .tpl-2 ul {
+            margin: 0;
+            padding-left: 18px;
+            color: var(--body-color);
+            font-size: 13.5px;
+            line-height: 1.6;
+        }
+
+        .tpl-2 li {
+            margin-bottom: 6px;
+        }
+
+        .tpl-2 .edu {
+            page-break-inside: avoid;
+            break-inside: avoid;
+        }
+
+        .tpl-2 .edu-degree {
+            font-weight: 600;
+            font-size: 14px;
+            color: white;
+            margin-bottom: 4px;
+        }
+
+        .tpl-2 .edu-school {
+            font-size: 13px;
+            color: rgba(255, 255, 255, 0.8);
+        }
+
+        .tpl-2 .edu-year {
+            font-size: 12px;
+            color: var(--primary-light);
+            margin-top: 2px;
+        }
+
+        .tpl-2 .skills-container {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+        }
+
+        .tpl-2 .skill-pill {
+            background: rgba(255, 255, 255, 0.15);
+            padding: 6px 12px;
+            border-radius: 20px;
+            font-size: 12.5px;
+            color: white;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            margin-bottom: 8px;
+            margin-right: 4px;
+            display: inline-block;
+        }
+
+        /* === TEMPLATE 5: STRATEGIST EDITION (Premium) === */
+        .tpl-5 {
+            display: grid;
+            grid-template-columns: 260px 1fr;
+            min-height: 297mm;
+            color: #1e293b;
+        }
+
+        .tpl-5 .left-col {
+            background: #0f172a;
+            color: white;
+            padding: 50px 30px;
+            box-sizing: border-box;
+        }
+
+        .tpl-5 .right-col {
+            background: white;
+            padding: 50px;
+            box-sizing: border-box;
+        }
+
+        .tpl-5 h1 {
+            font-size: 48px;
+            margin: 0;
+            line-height: 1.1;
+            font-weight: 800;
+            color: #0f172a;
+        }
+
+        .tpl-5 .headline {
+            font-size: 18px;
+            color: var(--primary);
+            margin: 15px 0 30px 0;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+
+        .tpl-5 .summary-box {
+            background: #f8fafc;
+            padding: 25px;
+            border-radius: 12px;
+            border-left: 6px solid var(--primary);
+            margin: 30px 0;
+            font-size: 15px;
+            line-height: 1.6;
+            color: #334155;
+        }
+
+        .tpl-5 h2 {
+            font-size: 18px;
+            font-weight: 800;
+            text-transform: uppercase;
+            color: #0f172a;
+            border-bottom: 2px solid #e2e8f0;
+            padding-bottom: 8px;
+            margin: 40px 0 20px 0;
+            letter-spacing: 1px;
+        }
+
+        .tpl-5 .left-col h2 {
+            color: #38bdf8;
+            border-color: rgba(255, 255, 255, 0.1);
+            font-size: 14px;
+            margin-top: 30px;
+        }
+
+        .tpl-5 .job-item {
+            margin-bottom: 30px;
+        }
+
+        .tpl-5 .job-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: baseline;
+            margin-bottom: 5px;
+        }
+
+        .tpl-5 .job-title {
+            font-size: 18px;
+            font-weight: 800;
+            color: #0f172a;
+        }
+
+        .tpl-5 .job-dates {
+            color: var(--primary);
+            font-weight: 700;
+            font-size: 14px;
+        }
+
+        .tpl-5 .job-company {
+            color: #64748b;
+            font-weight: 700;
+            font-size: 15px;
+            margin-bottom: 10px;
+        }
+
+        .tpl-5 ul {
+            margin: 10px 0 0 18px;
+            padding: 0;
+            font-size: 14.5px;
+            line-height: 1.6;
+        }
+
+        .tpl-5 li {
+            margin-bottom: 6px;
+        }
+
+        .tpl-5 .skill-pill {
+            background: rgba(56, 189, 248, 0.1);
+            color: #38bdf8;
+            padding: 5px 10px;
+            border-radius: 6px;
+            font-weight: 700;
+            font-size: 13px;
+            margin: 0 6px 8px 0;
+            display: inline-block;
+        }
+
+        .tpl-5 .contact-item {
+            margin-bottom: 15px;
+        }
+
+        .tpl-5 .contact-label {
+            color: #94a3b8;
+            font-size: 11px;
+            font-weight: 800;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            margin-bottom: 3px;
+        }
+
+        .tpl-5 .contact-value {
+            font-size: 14px;
+            color: white;
+        }
+
+        /* === TEMPLATE 3: MODERN MINIMAL === */
+        .tpl-3 {
+            background-color: white;
+            color: var(--body-color);
+            padding: 50px;
+        }
+
+        .tpl-3 .header {
+            text-align: left;
+            border-bottom: 2px solid var(--border);
+            padding-bottom: 25px;
+            margin-bottom: 30px;
+            display: flex;
+            align-items: center;
+            gap: 25px;
+        }
+
+        .tpl-3 .header-text {
+            flex: 1;
+        }
+
+        .tpl-3 h1 {
+            margin: 0 0 8px 0;
+            color: var(--heading-color);
+            font-weight: 700;
+        }
+
+        .tpl-3 .headline {
+            color: var(--muted-color);
+            margin-bottom: 15px;
+        }
+
+        .tpl-3 .contact-info {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 15px;
+            color: var(--body-color);
+        }
+
+        .tpl-3 h2 {
+            color: var(--heading-color);
+            border-bottom: 1px solid var(--primary);
+            padding-bottom: 8px;
+            margin-bottom: 20px;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            font-weight: 600;
+        }
+
+        .tpl-3 .job {
+            page-break-inside: avoid;
+            break-inside: avoid;
+        }
+
+        .tpl-3 .job-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: baseline;
+            margin-bottom: 8px;
+        }
+
+        .tpl-3 .job-title {
+            font-weight: 600;
+            color: var(--heading-color);
+        }
+
+        .tpl-3 .job-company {
+            color: var(--muted-color);
+            font-weight: 500;
+        }
+
+        .tpl-3 .job-dates {
+            color: var(--muted-color);
+        }
+        
+        .tpl-3 ul {
+            margin: 10px 0 0 20px;
+            padding: 0;
+            line-height: 1.6;
+            color: var(--body-color);
+        }
+
+        .tpl-3 li {
+            margin-bottom: 5px;
+        }
+
+        .tpl-3 .profile-photo {
+            width: 110px;
+            height: 110px;
+            border-radius: 50%;
+            object-fit: cover;
+            border: 4px solid white;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+        }
+
+        /* === TEMPLATE 4: PROFESSIONAL CLASSIC === */
+        .tpl-4 {
+            padding: 50px;
+            color: var(--body-color);
+            background: white;
+        }
+
+        .tpl-4 .header {
+            text-align: center;
+            margin-bottom: 35px;
+        }
+
+        .tpl-4 .profile-photo {
+            width: 100px;
+            height: 100px;
+            border-radius: 50%;
+            object-fit: cover;
+            margin-bottom: 15px;
+            border: 2px solid var(--primary);
+        }
+
+        .tpl-4 h1 {
+            text-transform: uppercase;
+            letter-spacing: 2px;
+            margin: 0 0 10px;
+            font-weight: 700;
+        }
+        
+        .tpl-4 .headline {
+            font-style: italic;
+            margin-bottom: 15px;
+            color: var(--muted-color);
+        }
+
+        .tpl-4 .contact-info {
+            justify-content: center;
+            display: flex;
+            flex-wrap: wrap;
+            gap: 15px;
+            margin-bottom: 20px;
+            color: var(--body-color);
+        }
+
+        .tpl-4 .content-grid {
+            display: flex;
+            gap: 40px;
+        }
+
+        .tpl-4 .left-col {
+            flex: 2;
+        }
+
+        .tpl-4 .right-col {
+            flex: 1;
+            border-left: 1px solid var(--border);
+            padding-left: 30px;
+        }
+
+        .tpl-4 h2 {
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            border-bottom: 1px solid var(--primary);
+            margin-bottom: 20px;
+            padding-bottom: 5px;
+            font-weight: 600;
+            color: var(--heading-color);
+        }
+
+        .tpl-4 .job {
+            page-break-inside: avoid;
+            break-inside: avoid;
+        }
+
+        .tpl-4 .job-title {
+            font-weight: 700;
+        }
+
+        .tpl-4 .job-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: baseline;
+            margin-bottom: 4px;
+        }
+
+        .tpl-4 .job-company {
+            font-style: italic;
+            color: var(--body-color);
+            margin-bottom: 8px;
+        }
+
+        .tpl-4 .job-dates {
+            color: var(--muted-color);
+            font-style: normal;
+            flex-shrink: 0;
+            margin-left: 10px;
+        }
+        
+        .tpl-4 ul {
+            margin: 8px 0 0 15px;
+            padding: 0;
+            line-height: 1.5;
+        }
+
+        .tpl-4 li {
+            margin-bottom: 4px;
+        }
+
+        .tpl-4 .summary {
+            line-height: 1.6;
+        }
+
+        /* === Section Spacing System === */
+        .tpl-1 { --section-mb: calc(20px * var(--density-factor)); --heading-mt: calc(25px * var(--density-factor)); }
+        .tpl-2 { --section-mb: calc(30px * var(--density-factor)); --heading-mt: calc(30px * var(--density-factor)); }
+        .tpl-3 { --section-mb: calc(25px * var(--density-factor)); --heading-mt: calc(30px * var(--density-factor)); }
+        .tpl-4 { --section-mb: calc(25px * var(--density-factor)); --heading-mt: calc(25px * var(--density-factor)); }
+
+        .resume-container .summary,
+        .resume-container .job,
+        .resume-container .edu,
+        .resume-container .skills-list,
+        .resume-container .skills-container {
+            margin-bottom: var(--section-mb);
+        }
+
+        .resume-container h2 {
+            margin-top: var(--heading-mt);
+        }
+
+        .resume-container .left-col > h2:first-child,
+        .resume-container .right-col > h2:first-child,
+        .resume-container > h2:first-child,
+        .resume-container > h2:first-of-type {
+            margin-top: 0;
+        }
+
+        /* Make CSS Variables work for fonts */
+        .resume-container {
+            --body-size: 14px;
+            --heading-size: 32px;
+            font-family: var(--font-family, 'Inter', sans-serif) !important;
+        }
+
+        .resume-container * {
+            font-family: inherit;
+            word-break: break-word;
+            overflow-wrap: break-word;
+        }
+
+        .resume-container h1 { font-size: var(--heading-size) !important; }
+        .resume-container h2 { font-size: calc(var(--body-size) + 4px) !important; }
+        .resume-container .headline { font-size: calc(var(--body-size) + 2px) !important; }
+        .resume-container .summary, 
+        .resume-container ul, 
+        .resume-container .job-dates, 
+        .resume-container .contact-info, 
+        .resume-container .job-company, 
+        .resume-container .edu-year,
+        .resume-container .skills-list,
+        .resume-container .contact-item { font-size: var(--body-size) !important; }
+        .resume-container .job-title { font-size: calc(var(--body-size) + 1px) !important; }
+
+        /* Mobile responsiveness for app */
+        @media (max-width: 1024px) {
+            .app-container {
+                flex-direction: column;
+                height: auto;
+                overflow: visible;
+            }
+
+            .sidebar {
+                width: 100% !important;
+                height: auto;
+                border-right: none;
+                border-bottom: 1px solid var(--border);
+            }
+
+            .sidebar-resizer {
+                display: none;
+            }
+
+            .preview-area {
+                padding: 1rem;
+            }
+
+            .resume-wrapper {
+                transform: scale(0.9);
+                transform-origin: top center;
+                margin-bottom: -10%;
+            }
+        }
+
+        @media (max-width: 600px) {
+            .resume-wrapper {
+                transform: scale(0.6);
+                transform-origin: top center;
+                margin-bottom: -50%;
+            }
+
+            .preview-header {
+                flex-direction: column;
+                gap: 1rem;
+                align-items: stretch;
+            }
+        }
+
+        /* Icons */
+        .icon {
+            width: 1.25rem;
+            height: 1.25rem;
+            fill: none;
+            stroke: currentColor;
+            stroke-width: 2;
+            stroke-linecap: round;
+            stroke-linejoin: round;
+        }
+
+        /* Print / PDF Export Styles */
+        @media print {
+            body, html {
+                height: auto !important;
+                overflow: visible !important;
+                background: white;
+                -webkit-print-color-adjust: exact !important;
+                print-color-adjust: exact !important;
+            }
+            
+            .app-container {
+                height: auto !important;
+                overflow: visible !important;
+                display: block !important;
+            }
+
+            .sidebar,
+            .preview-header,
+            #download-btn,
+            #manual-download-container {
+                display: none !important;
+            }
+
+            .preview-area {
+                padding: 0 !important;
+                margin: 0 !important;
+                background: white !important;
+                overflow: visible !important;
+            }
+
+            .resume-wrapper {
+                margin: 0 !important;
+                box-shadow: none !important;
+                transform: none !important;
+            }
+
+            @page {
+                size: A4;
+                margin: 0;
+            }
+        }
+
+        /* Color Swatches */
+        .color-swatches {
+            display: flex;
+            gap: 0.5rem;
+            align-items: center;
+            flex-wrap: wrap;
+            margin-top: 0.35rem;
+        }
+        .color-swatch {
+            width: 30px;
+            height: 30px;
+            border-radius: 50%;
+            border: 3px solid transparent;
+            padding: 0;
+            cursor: pointer;
+            transition: transform 0.15s, border-color 0.15s, box-shadow 0.15s;
+            flex-shrink: 0;
+            outline: none;
+        }
+        .color-swatch:hover {
+            transform: scale(1.18);
+            box-shadow: 0 2px 8px rgba(0,0,0,0.28);
+        }
+        .color-swatch.active {
+            border-color: #0f172a;
+            box-shadow: 0 0 0 2px white, 0 0 0 4px #0f172a;
+        }
+        input[type="color"].accent-picker {
+            width: 34px;
+            height: 34px;
+            padding: 2px;
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            cursor: pointer;
+            background: white;
+        }
+
+        /* Drag & Drop */
+
+        .list-item.dragging { opacity: 0.45; }
+        .list-item.drag-over {
+            border: 2px dashed var(--primary);
+            background: #eff6ff;
+        }
+        .drag-handle {
+            cursor: grab;
+            color: var(--text-muted);
+            display: flex;
+            align-items: center;
+            padding: 0 2px;
+            flex-shrink: 0;
+        }
+        .drag-handle:active { cursor: grabbing; }
+        .color-input-small {
+            width: 100%;
+            height: 32px;
+            padding: 2px;
+            border: 1px solid var(--border);
+            border-radius: 4px;
+            cursor: pointer;
+            background: white;
+        }
+
+        .char-counter {
+            text-align: right;
+            font-size: 0.75rem;
+            color: var(--text-muted);
+            margin-top: 4px;
+        }
+    </style>
+</head>
+
+<body>
+
+    <div class="app-container">
+        <!-- Form Sidebar -->
+        <div class="sidebar">
+            <div class="sidebar-header">
+                <svg class="icon" viewBox="0 0 24 24" style="color: var(--primary);">
+                    <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+                    <polyline points="14 2 14 8 20 8"></polyline>
+                    <line x1="16" y1="13" x2="8" y2="13"></line>
+                    <line x1="16" y1="17" x2="8" y2="17"></line>
+                    <polyline points="10 9 9 9 8 9"></polyline>
+                </svg>
+                <div class="header-text-group">
+                    <h1>Resumely</h1>
+                    <p class="app-tagline">Modern Resume Maker</p>
+                </div>
+            </div>
+
+            <div class="sidebar-content" id="form-container">
+                <!-- Layout & Reordering -->
+                <div class="section-title active" onclick="toggleSection(this)">
+                    <span>Layout & Reordering</span>
+                    <svg class="arrow icon" viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"></polyline></svg>
+                </div>
+                <div class="section-body" style="display: block;">
+                    <p style="font-size: 0.8rem; color: var(--text-muted); margin-bottom: 1rem;">Drag to reorder sections. For two-column templates, choose a column.</p>
+                    <div id="layout-config-list" class="dynamic-list">
+                        <!-- Sections injected here -->
+                    </div>
+                </div>
+
+                <!-- Design Settings -->
+                <div class="section-title active" onclick="toggleSection(this)">
+                    <span>Design Settings</span>
+                    <svg class="arrow icon" viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"></polyline></svg>
+                </div>
+                <div class="section-body" style="display: block;">
+                    <div class="form-group">
+                        <label>Font Family</label>
+                        <select id="fontFamily" onchange="saveState(); updatePreview()">
+                            <option value="'Inter', sans-serif">Inter (Default)</option>
+                            <option value="Arial, sans-serif">Arial</option>
+                            <option value="Helvetica, sans-serif">Helvetica</option>
+                            <option value="'Times New Roman', Times, serif">Times New Roman</option>
+                            <option value="'Segoe UI', Tahoma, Geneva, Verdana, sans-serif">Segoe UI</option>
+                        </select>
+                    </div>
+                    <div class="row">
+                        <div class="form-group col">
+                            <label>Body Size (<span id="bodySizeLabel">14</span>px)</label>
+                            <input type="range" id="bodySize" min="10" max="18" value="14" oninput="updatePreviewSizeLabel('body', this.value); saveState(); updatePreview()">
+                        </div>
+                        <div class="form-group col">
+                            <label>Heading Size (<span id="headingSizeLabel">32</span>px)</label>
+                            <input type="range" id="headingSize" min="20" max="48" value="32" oninput="updatePreviewSizeLabel('heading', this.value); saveState(); updatePreview()">
+                        </div>
+                    </div>
+                    <div class="form-group">
+                        <label>Layout Density</label>
+                        <select id="layoutDensity" onchange="saveState(); updatePreview()">
+                            <option value="density-compact">Compact</option>
+                            <option value="density-normal" selected>Normal</option>
+                            <option value="density-spaced">Spaced</option>
+                        </select>
+                    </div>
+
+                    <!-- Theme Colors -->
+                    <div class="form-group">
+                        <label>Accent Color</label>
+                        <div class="color-swatches">
+                            <button type="button" class="color-swatch" data-color="#2563eb" title="Blue" style="background:#2563eb;" onclick="setAccentColor('#2563eb',this)"></button>
+                            <button type="button" class="color-swatch" data-color="#16a34a" title="Green" style="background:#16a34a;" onclick="setAccentColor('#16a34a',this)"></button>
+                            <button type="button" class="color-swatch" data-color="#7c3aed" title="Purple" style="background:#7c3aed;" onclick="setAccentColor('#7c3aed',this)"></button>
+                            <button type="button" class="color-swatch" data-color="#ea580c" title="Orange" style="background:#ea580c;" onclick="setAccentColor('#ea580c',this)"></button>
+                            <button type="button" class="color-swatch" data-color="#dc2626" title="Red" style="background:#dc2626;" onclick="setAccentColor('#dc2626',this)"></button>
+                            <input type="color" id="accentColorPicker" value="#2563eb" class="accent-picker" title="Custom Color" oninput="setAccentColor(this.value,null)">
+                        </div>
+                    </div>
+
+                    <div class="row">
+                        <div class="form-group col">
+                            <label>Headings</label>
+                            <input type="color" id="headingColor" value="#0f172a" class="color-input-small" oninput="saveState(); updatePreview()">
+                        </div>
+                        <div class="form-group col">
+                            <label>Body Text</label>
+                            <input type="color" id="bodyColor" value="#334155" class="color-input-small" oninput="saveState(); updatePreview()">
+                        </div>
+                    </div>
+                    <div class="row">
+                        <div class="form-group col">
+                            <label>Muted Text</label>
+                            <input type="color" id="mutedColor" value="#64748b" class="color-input-small" oninput="saveState(); updatePreview()">
+                        </div>
+                        <div class="form-group col">
+                            <label>Links</label>
+                            <input type="color" id="linkColor" value="#2563eb" class="color-input-small" oninput="saveState(); updatePreview()">
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Personal Info -->
+                <div class="section-title active" onclick="toggleSection(this)">
+                    <span>Personal Details</span>
+                    <svg class="arrow icon" viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"></polyline></svg>
+                </div>
+                <div class="section-body">
+                    <div class="form-group">
+                        <label>Profile Photo</label>
+                        <input type="file" id="photo" accept="image/png, image/jpeg" onchange="handlePhotoUpload(event)">
+                        <div class="photo-preview-container">
+                            <img id="photoPreview" class="photo-thumbnail" style="display:none;">
+                            <button class="btn-outline" onclick="removePhoto()" id="removePhotoBtn" style="display:none; margin-top:0; color: var(--danger); border-color: var(--danger);">Remove</button>
+                        </div>
+                    </div>
+                    <div class="form-group">
+                        <label>Full Name</label>
+                        <input type="text" id="fullName" placeholder="John Doe" oninput="saveState(); updatePreview()">
+                    </div>
+                    <div class="form-group">
+                        <label>Professional Headline</label>
+                        <input type="text" id="headline" placeholder="Senior Software Engineer" oninput="saveState(); updatePreview()">
+                    </div>
+                    <div class="row">
+                        <div class="form-group col">
+                            <label>Email</label>
+                            <input type="email" id="email" placeholder="john@example.com" oninput="saveState(); updatePreview()">
+                        </div>
+                        <div class="form-group col">
+                            <label>Phone</label>
+                            <input type="text" id="phone" placeholder="+1 234 567 8900" oninput="saveState(); updatePreview()">
+                        </div>
+                    </div>
+                    <div class="form-group">
+                        <label>Location</label>
+                        <input type="text" id="location" placeholder="San Francisco, CA" oninput="saveState(); updatePreview()">
+                    </div>
+                    <div class="form-group">
+                        <label>Professional Summary</label>
+                        <textarea id="summary" rows="4" placeholder="Brief summary of your background and goals..."
+                            oninput="saveState(); updatePreview(); updateCharCount(this)"></textarea>
+                        <div id="summaryCount" class="char-counter">0 chars</div>
+                    </div>
+                </div>
+
+                <!-- Social Links -->
+                <div class="section-title" onclick="toggleSection(this)">
+                    <span>Links (Optional)</span>
+                    <svg class="arrow icon" viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"></polyline></svg>
+                </div>
+                <div class="section-body">
+                    <div class="row">
+                        <div class="form-group col">
+                            <label>LinkedIn URL</label>
+                            <input type="text" id="linkedin" placeholder="linkedin.com/in/johndoe"
+                                oninput="saveState(); updatePreview()">
+                        </div>
+                        <div class="form-group col">
+                            <label>GitHub / Portfolio</label>
+                            <input type="text" id="github" placeholder="github.com/johndoe" oninput="saveState(); updatePreview()">
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Experience -->
+                <div class="section-title" onclick="toggleSection(this)">
+                    <span>Work Experience <span id="expBadge" class="badge">0</span></span>
+                    <svg class="arrow icon" viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"></polyline></svg>
+                </div>
+                <div class="section-body">
+                    <div id="experience-list" class="dynamic-list"></div>
+                    <button class="btn-outline" onclick="addExperience()">+ Add Experience</button>
+                </div>
+
+                <!-- Education -->
+                <div class="section-title" onclick="toggleSection(this)">
+                    <span>Education <span id="eduBadge" class="badge">0</span></span>
+                    <svg class="arrow icon" viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"></polyline></svg>
+                </div>
+                <div class="section-body">
+                    <div id="education-list" class="dynamic-list"></div>
+                    <button class="btn-outline" onclick="addEducation()">+ Add Education</button>
+                </div>
+
+                <!-- Custom Sections -->
+                <div class="section-title" onclick="toggleSection(this)">
+                    <span>Custom Sections <span id="customBadge" class="badge">0</span></span>
+                    <svg class="arrow icon" viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"></polyline></svg>
+                </div>
+                <div class="section-body">
+                    <div id="custom-sections-list" class="dynamic-list"></div>
+                    <button class="btn-outline" onclick="addCustomSection()" style="margin-bottom: 2rem;">+ Add Custom Section</button>
+                </div>
+
+                <!-- Skills -->
+                <div class="section-title" onclick="toggleSection(this)">
+                    <span>Skills <span id="skillsBadge" class="badge">0</span></span>
+                    <svg class="arrow icon" viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"></polyline></svg>
+                </div>
+                <div class="section-body">
+                    <div class="form-group">
+                        <label>Add Skills</label>
+                        <div id="skills-input-container" class="skills-input-container">
+                            <!-- Tags will be injected here -->
+                            <input type="text" id="skillsInput" class="skills-input" placeholder="Type and press Enter...">
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="sidebar-footer">
+                <button class="btn-danger" onclick="resetForm()" style="width: 100%;">Reset All Progress</button>
+            </div>
+            <div id="sidebar-resizer" class="sidebar-resizer"></div>
+        </div>
+
+        <!-- Preview Area -->
+        <div class="preview-area">
+            <div class="preview-header">
+                <div class="template-selector" style="flex: 1;">
+                    <label>Template Layout</label>
+                    <div id="template-grid" class="template-grid">
+                        <!-- Template cards injected here -->
+                    </div>
+                </div>
+                <button onclick="downloadPDF()" id="download-btn">
+                    <svg class="icon" viewBox="0 0 24 24">
+                        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                        <polyline points="7 10 12 15 17 10"></polyline>
+                        <line x1="12" y1="15" x2="12" y2="3"></line>
+                    </svg>
+                    Download PDF
+                </button>
+            </div>
+
+            <div class="resume-wrapper">
+                <div class="resume-container" id="resume-preview">
+                    <!-- Preview content injected here -->
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Toast Notification -->
+    <div id="toast" class="toast-container">Saved</div>
+
+    <script>
+        const DEFAULT_DATA = {
+            fullName: 'Jane Doe',
+            headline: 'Frontend Developer',
+            email: 'jane.doe@example.com',
+            phone: '(555) 123-4567',
+            location: 'New York, NY',
+            summary: 'Passionate frontend developer with 5+ years of experience building responsive, user-centric web applications. Skilled in React, modern JavaScript, and CSS frameworks.',
+            linkedin: 'linkedin.com/in/janedoe',
+            github: 'github.com/janedoe',
+            skills: ['JavaScript', 'TypeScript', 'React', 'HTML5', 'CSS3', 'Git', 'Node.js', 'Tailwind CSS'],
+            photo: '',
+            fontFamily: "'Inter', sans-serif",
+            bodySize: '14',
+            headingSize: '32',
+            template: 'tpl-2',
+            density: 'density-normal',
+            accentColor: '#2563eb',
+            headingColor: '#0f172a',
+            bodyColor: '#334155',
+            mutedColor: '#64748b',
+            linkColor: '#2563eb',
+            experience: [
+                { id: 1, title: 'Senior UI Developer', company: 'Tech Solutions Inc.', startDate: '2020', endDate: 'Present', desc: 'Led the frontend team in rebuilding the core platform using React.\nImproved site performance by 40%.\nMentored junior developers.' },
+                { id: 2, title: 'Web Developer', company: 'Digital Agency', startDate: '2017', endDate: '2020', desc: 'Developed responsive websites for clients across various industries.\nCollaborated closely with designers.' }
+            ],
+            education: [
+                { id: 1, degree: 'B.S. Computer Science', school: 'University of Technology', year: '2017' }
+            ],
+            customSections: [
+                { id: 1, title: 'Projects', content: 'Built a personal portfolio website using React and Tailwind CSS.\nDeveloped a full-stack e-commerce app with Node.js and MongoDB.' }
+            ],
+            sectionsConfig: [
+                { id: 'summary', title: 'Summary', column: 'left', visible: true },
+                { id: 'experience', title: 'Experience', column: 'left', visible: true },
+                { id: 'education', title: 'Education', column: 'right', visible: true },
+                { id: 'skills', title: 'Skills', column: 'right', visible: true },
+                { id: 'links', title: 'Links', column: 'right', visible: true },
+                { id: 'custom', title: 'Custom Sections', column: 'left', visible: true }
+            ]
+        };
+
+        // Initial State
+        let data = JSON.parse(JSON.stringify(DEFAULT_DATA));
+
+        // Load from local storage if exists
+        const savedData = localStorage.getItem('resumeData');
+        if (savedData) {
+            try {
+                const parsed = JSON.parse(savedData);
+                // Data Migration: Convert skills string to array if necessary
+                if (typeof parsed.skills === 'string') {
+                    parsed.skills = parsed.skills.split(',').map(s => s.trim()).filter(s => s !== '');
+                }
+                // Data Migration: Add default sectionsConfig if missing
+                if (!parsed.sectionsConfig) {
+                    parsed.sectionsConfig = JSON.parse(JSON.stringify(DEFAULT_DATA.sectionsConfig));
+                }
+                // Merge loaded data with defaults to ensure all fields exist
+                data = { ...DEFAULT_DATA, ...parsed };
+            } catch (e) {
+                console.error('Error parsing local storage data');
+            }
+        }
+
+        // Helpers
+        function formatLink(url) {
+            if (!url) return '';
+            let formattedUrl = url.trim();
+            if (!/^https?:\/\//i.test(formattedUrl)) {
+                formattedUrl = 'https://' + formattedUrl;
+            }
+            return formattedUrl;
+        }
+
+        let toastTimeout;
+        function showToast() {
+            const toast = document.getElementById('toast');
+            if (toast) {
+                clearTimeout(toastTimeout);
+                toastTimeout = setTimeout(() => {
+                    toast.classList.add('show');
+                    setTimeout(() => {
+                        toast.classList.remove('show');
+                    }, 2000);
+                }, 1500); // Debounce toast for 1.5s
+            }
+        }
+
+        // Initialize Form
+        function initForm() {
+            document.getElementById('fullName').value = data.fullName || '';
+            document.getElementById('headline').value = data.headline || '';
+            document.getElementById('email').value = data.email || '';
+            document.getElementById('phone').value = data.phone || '';
+            document.getElementById('location').value = data.location || '';
+            document.getElementById('summary').value = data.summary || '';
+            updateCharCount(document.getElementById('summary'));
+            document.getElementById('linkedin').value = data.linkedin || '';
+            document.getElementById('github').value = data.github || '';
+
+            if (data.fontFamily) document.getElementById('fontFamily').value = data.fontFamily;
+            if (data.bodySize) {
+                document.getElementById('bodySize').value = data.bodySize;
+                updatePreviewSizeLabel('body', data.bodySize);
+            }
+            if (data.headingSize) {
+                document.getElementById('headingSize').value = data.headingSize;
+                updatePreviewSizeLabel('heading', data.headingSize);
+            }
+            if (data.density) document.getElementById('layoutDensity').value = data.density;
+
+            // Init accent color
+            const ac = data.accentColor || '#2563eb';
+            document.getElementById('accentColorPicker').value = ac;
+            applyRootAccent(ac);
+            document.querySelectorAll('.color-swatch').forEach(s => {
+                s.classList.toggle('active', s.dataset.color === ac);
+            });
+            
+            document.getElementById('headingColor').value = data.headingColor || '#0f172a';
+            document.getElementById('bodyColor').value = data.bodyColor || '#334155';
+            document.getElementById('mutedColor').value = data.mutedColor || '#64748b';
+            document.getElementById('linkColor').value = data.linkColor || '#2563eb';
+            
+            if (data.photo) {
+                document.getElementById('photoPreview').src = data.photo;
+                document.getElementById('photoPreview').style.display = 'block';
+                document.getElementById('removePhotoBtn').style.display = 'block';
+            } else {
+                document.getElementById('photoPreview').style.display = 'none';
+                document.getElementById('removePhotoBtn').style.display = 'none';
+            }
+
+            renderExperienceList();
+            renderEducationList();
+            renderCustomSectionsList();
+            renderSkillsTags();
+            renderTemplateGrid();
+            renderSectionsConfig();
+            initSidebarResize();
+            updatePreview();
+        }
+
+        // Save state
+        function saveState() {
+            data.fullName = document.getElementById('fullName').value;
+            data.headline = document.getElementById('headline').value;
+            data.email = document.getElementById('email').value;
+            data.phone = document.getElementById('phone').value;
+            data.location = document.getElementById('location').value;
+            data.summary = document.getElementById('summary').value;
+            data.linkedin = document.getElementById('linkedin').value;
+            data.github = document.getElementById('github').value;
+            data.fontFamily = document.getElementById('fontFamily').value;
+            data.bodySize = document.getElementById('bodySize').value;
+            data.headingSize = document.getElementById('headingSize').value;
+            data.density = document.getElementById('layoutDensity').value;
+            data.accentColor = document.getElementById('accentColorPicker').value;
+            data.headingColor = document.getElementById('headingColor').value;
+            data.bodyColor = document.getElementById('bodyColor').value;
+            data.mutedColor = document.getElementById('mutedColor').value;
+            data.linkColor = document.getElementById('linkColor').value;
+            
+            // Note: experience, education, customSections, and sectionsConfig are updated in-place
+            
+            localStorage.setItem('resumeData', JSON.stringify(data));
+            showToast();
+        }
+        
+        function handlePhotoUpload(event) {
+            const file = event.target.files[0];
+            if (file) {
+                const reader = new FileReader();
+                reader.onload = function(e) {
+                    data.photo = e.target.result;
+                    document.getElementById('photoPreview').src = data.photo;
+                    document.getElementById('photoPreview').style.display = 'block';
+                    document.getElementById('removePhotoBtn').style.display = 'block';
+                    updatePreview();
+                }
+                reader.readAsDataURL(file);
+            }
+        }
+        
+        function removePhoto() {
+            data.photo = '';
+            document.getElementById('photo').value = '';
+            document.getElementById('photoPreview').style.display = 'none';
+            document.getElementById('removePhotoBtn').style.display = 'none';
+            updatePreview();
+        }
+        
+        function updatePreviewSizeLabel(type, value) {
+            document.getElementById(`${type}SizeLabel`).innerText = value;
+        }
+
+        function resetForm() {
+            if (confirm('Are you sure you want to clear all data? This cannot be undone.')) {
+                localStorage.removeItem('resumeData');
+                data = JSON.parse(JSON.stringify(DEFAULT_DATA));
+                initForm();
+            }
+        }
+
+        // --- Sidebar Logic ---
+        function toggleSection(header) {
+            header.classList.toggle('active');
+        }
+
+        function updateCharCount(el) {
+            const count = el.value.length;
+            document.getElementById('summaryCount').innerText = `${count} chars`;
+        }
+
+        let keyboardInitialized = false;
+        function initKeyboardShortcuts() {
+            if (keyboardInitialized) return;
+            window.addEventListener('keydown', (e) => {
+                if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 's') {
+                    e.preventDefault();
+                    downloadPDF();
+                }
+            });
+            keyboardInitialized = true;
+        }
+
+        // --- Experience Management ---
+        const DRAG_ICON = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="8" y1="6" x2="16" y2="6"/><line x1="8" y1="12" x2="16" y2="12"/><line x1="8" y1="18" x2="16" y2="18"/></svg>`;
+        const TRASH_ICON = `<svg class="icon" style="width:16px;height:16px;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>`;
+
+        function esc(v) { return String(v||'').replace(/&/g,'&amp;').replace(/"/g,'&quot;'); }
+
+        function renderExperienceList() {
+            const container = document.getElementById('experience-list');
+            container.innerHTML = data.experience.map((exp, index) => `
+                <div class="list-item" data-idx="${index}">
+                    <div class="list-item-header">
+                        <div style="display:flex;align-items:center;gap:0.4rem;">
+                            <span class="drag-handle" title="Drag to reorder">${DRAG_ICON}</span>
+                            <span class="list-item-title">Experience ${index + 1}</span>
+                        </div>
+                        <button class="btn-icon" onclick="removeExperience(${exp.id})" title="Remove">${TRASH_ICON}</button>
+                    </div>
+                    <div class="form-group"><input type="text" placeholder="Job Title" value="${esc(exp.title)}" oninput="updateExp(${exp.id},'title',this.value)"></div>
+                    <div class="form-group"><input type="text" placeholder="Company Name" value="${esc(exp.company)}" oninput="updateExp(${exp.id},'company',this.value)"></div>
+                    <div class="row">
+                        <div class="form-group col"><input type="text" placeholder="Start" value="${esc(exp.startDate)}" oninput="updateExp(${exp.id},'startDate',this.value)"></div>
+                        <div class="form-group col"><input type="text" placeholder="End" value="${esc(exp.endDate)}" oninput="updateExp(${exp.id},'endDate',this.value)"></div>
+                    </div>
+                    <div class="form-group" style="margin-bottom:0;">
+                        <textarea rows="3" placeholder="Job description (one bullet per line)" oninput="updateExp(${exp.id},'desc',this.value)">${esc(exp.desc)}</textarea>
+                    </div>
+                </div>
+            `).join('');
+            document.getElementById('expBadge').innerText = data.experience.length;
+            initDragDrop('experience-list', data.experience, renderExperienceList);
+        }
+
+        function addExperience() {
+            const id = data.experience.length > 0 ? Math.max(...data.experience.map(e => e.id)) + 1 : 1;
+            data.experience.push({ id, title: '', company: '', startDate: '', endDate: '', desc: '' });
+            renderExperienceList();
+            updatePreview();
+        }
+
+        function removeExperience(id) {
+            data.experience = data.experience.filter(e => e.id !== id);
+            renderExperienceList();
+            updatePreview();
+        }
+
+        function updateExp(id, field, value) {
+            const exp = data.experience.find(e => e.id === id);
+            if (exp) {
+                exp[field] = value;
+                updatePreview();
+            }
+        }
+
+        // --- Education Management ---
+        function renderEducationList() {
+            const container = document.getElementById('education-list');
+            container.innerHTML = data.education.map((edu, index) => `
+                <div class="list-item" data-idx="${index}">
+                    <div class="list-item-header">
+                        <div style="display:flex;align-items:center;gap:0.4rem;">
+                            <span class="drag-handle" title="Drag to reorder">${DRAG_ICON}</span>
+                            <span class="list-item-title">Education ${index + 1}</span>
+                        </div>
+                        <button class="btn-icon" onclick="removeEducation(${edu.id})" title="Remove">${TRASH_ICON}</button>
+                    </div>
+                    <div class="form-group"><input type="text" placeholder="Degree / Certification" value="${esc(edu.degree)}" oninput="updateEdu(${edu.id},'degree',this.value)"></div>
+                    <div class="row">
+                        <div class="form-group col" style="margin-bottom:0;"><input type="text" placeholder="Institution" value="${esc(edu.school)}" oninput="updateEdu(${edu.id},'school',this.value)"></div>
+                        <div class="form-group col" style="margin-bottom:0;"><input type="text" placeholder="Year" value="${esc(edu.year)}" oninput="updateEdu(${edu.id},'year',this.value)"></div>
+                    </div>
+                </div>
+            `).join('');
+            document.getElementById('eduBadge').innerText = data.education.length;
+            initDragDrop('education-list', data.education, renderEducationList);
+        }
+
+        function addEducation() {
+            const id = data.education.length > 0 ? Math.max(...data.education.map(e => e.id)) + 1 : 1;
+            data.education.push({ id, degree: '', school: '', year: '' });
+            renderEducationList();
+            updatePreview();
+        }
+
+        function removeEducation(id) {
+            data.education = data.education.filter(e => e.id !== id);
+            renderEducationList();
+            updatePreview();
+        }
+
+        function updateEdu(id, field, value) {
+            const edu = data.education.find(e => e.id === id);
+            if (edu) {
+                edu[field] = value;
+                updatePreview();
+            }
+        }
+
+        // --- Custom Sections Management ---
+        function renderCustomSectionsList() {
+            const container = document.getElementById('custom-sections-list');
+            if (!data.customSections) data.customSections = [];
+            container.innerHTML = data.customSections.map((sec, index) => `
+                <div class="list-item" data-idx="${index}">
+                    <div class="list-item-header">
+                        <div style="display:flex;align-items:center;gap:0.4rem;">
+                            <span class="drag-handle" title="Drag to reorder">${DRAG_ICON}</span>
+                            <span class="list-item-title">Section ${index + 1}</span>
+                        </div>
+                        <button class="btn-icon" onclick="removeCustomSection(${sec.id})" title="Remove">${TRASH_ICON}</button>
+                    </div>
+                    <div class="form-group"><input type="text" placeholder="Section Title (e.g. Projects)" value="${esc(sec.title)}" oninput="updateCustomSection(${sec.id},'title',this.value)"></div>
+                    <div class="form-group" style="margin-bottom:0;">
+                        <textarea rows="3" placeholder="Content (one bullet per line)" oninput="updateCustomSection(${sec.id},'content',this.value)">${esc(sec.content)}</textarea>
+                    </div>
+                </div>
+            `).join('');
+            document.getElementById('customBadge').innerText = data.customSections.length;
+            initDragDrop('custom-sections-list', data.customSections, renderCustomSectionsList);
+        }
+
+        function addCustomSection() {
+            if(!data.customSections) data.customSections = [];
+            const id = data.customSections.length > 0 ? Math.max(...data.customSections.map(e => e.id)) + 1 : 1;
+            data.customSections.push({ id, title: '', content: '' });
+            renderCustomSectionsList();
+            updatePreview();
+        }
+
+        function removeCustomSection(id) {
+            data.customSections = data.customSections.filter(e => e.id !== id);
+            renderCustomSectionsList();
+            updatePreview();
+        }
+
+        function updateCustomSection(id, field, value) {
+            const sec = data.customSections.find(e => e.id === id);
+            if (sec) {
+                sec[field] = value;
+                updatePreview();
+            }
+        }
+
+        // --- Layout & Reordering Logic ---
+        function templateSupportsColumns() {
+            return ['tpl-2', 'tpl-4'].includes(data.template);
+        }
+
+        function renderSectionsConfig() {
+            const container = document.getElementById('layout-config-list');
+            const isMultiCol = templateSupportsColumns();
+            
+            container.innerHTML = '';
+            
+            data.sectionsConfig.forEach((sec, index) => {
+                const item = document.createElement('div');
+                item.className = 'list-item';
+                item.dataset.idx = index;
+                item.style.padding = '0.75rem';
+                item.style.opacity = sec.visible ? '1' : '0.5';
+                
+                // Content Wrapper
+                const wrapper = document.createElement('div');
+                wrapper.style.display = 'flex';
+                wrapper.style.alignItems = 'center';
+                wrapper.style.justifyContent = 'space-between';
+                wrapper.style.gap = '0.5rem';
+
+                // Left: Drag Handle + Title
+                const leftPart = document.createElement('div');
+                leftPart.style.display = 'flex';
+                leftPart.style.alignItems = 'center';
+                leftPart.style.gap = '0.5rem';
+                leftPart.style.flex = '1';
+
+                const handle = document.createElement('span');
+                handle.className = 'drag-handle';
+                handle.innerHTML = DRAG_ICON;
+                
+                const title = document.createElement('span');
+                title.style.fontWeight = '500';
+                title.style.fontSize = '0.9rem';
+                title.textContent = sec.title;
+
+                leftPart.appendChild(handle);
+                leftPart.appendChild(title);
+
+                // Right: Controls
+                const rightPart = document.createElement('div');
+                rightPart.style.display = 'flex';
+                rightPart.style.alignItems = 'center';
+                rightPart.style.gap = '0.4rem';
+
+                // Visibility Toggle
+                const toggleBtn = document.createElement('button');
+                toggleBtn.className = 'btn-icon';
+                toggleBtn.style.background = sec.visible ? 'var(--primary-light)' : 'var(--bg-light)';
+                toggleBtn.style.color = sec.visible ? 'var(--primary)' : 'var(--text-muted)';
+                toggleBtn.style.padding = '4px';
+                toggleBtn.title = sec.visible ? 'Hide' : 'Show';
+                toggleBtn.onclick = () => toggleSectionVisibility(sec.id);
+                toggleBtn.innerHTML = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    ${sec.visible ? '<path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/>' : '<path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/>'}
+                </svg>`;
+
+                rightPart.appendChild(toggleBtn);
+
+                // Column Picker (if supported)
+                if (isMultiCol) {
+                    const picker = document.createElement('div');
+                    picker.style.display = 'flex';
+                    picker.style.background = 'var(--bg-light)';
+                    picker.style.padding = '2px';
+                    picker.style.borderRadius = '6px';
+                    picker.style.border = '1px solid var(--border)';
+
+                    ['left', 'right'].forEach(col => {
+                        const colBtn = document.createElement('button');
+                        colBtn.textContent = col.charAt(0).toUpperCase() + col.slice(1);
+                        colBtn.style.padding = '4px 8px';
+                        colBtn.style.fontSize = '0.7rem';
+                        colBtn.style.cursor = 'pointer';
+                        colBtn.style.border = 'none';
+                        colBtn.style.borderRadius = '4px';
+                        colBtn.style.minWidth = '45px';
+                        colBtn.style.transition = 'all 0.2s';
+                        
+                        if (sec.column === col) {
+                            colBtn.style.background = 'var(--primary)';
+                            colBtn.style.color = 'white';
+                        } else {
+                            colBtn.style.background = 'transparent';
+                            colBtn.style.color = 'var(--text-muted)';
+                        }
+                        
+                        colBtn.onclick = () => updateSectionColumn(sec.id, col);
+                        picker.appendChild(colBtn);
+                    });
+                    rightPart.appendChild(picker);
+                }
+
+                wrapper.appendChild(leftPart);
+                wrapper.appendChild(rightPart);
+                item.appendChild(wrapper);
+                container.appendChild(item);
+            });
+            
+            initDragDrop('layout-config-list', data.sectionsConfig, renderSectionsConfig);
+        }
+
+        function toggleSectionVisibility(sectionId) {
+            const sec = data.sectionsConfig.find(s => s.id === sectionId);
+            if (sec) {
+                sec.visible = !sec.visible;
+                renderSectionsConfig();
+                updatePreview();
+            }
+        }
+
+        function updateSectionColumn(sectionId, col) {
+            const sec = data.sectionsConfig.find(s => s.id === sectionId);
+            if (sec) {
+                sec.column = col;
+                renderSectionsConfig();
+                updatePreview();
+            }
+        }
+
+        // --- Skills Management (Tag Input) ---
+        function renderSkillsTags() {
+            const container = document.getElementById('skills-input-container');
+            const input = document.getElementById('skillsInput');
+            
+            // Remove existing tags
+            container.querySelectorAll('.skill-tag').forEach(tag => tag.remove());
+            
+            // Inject new tags
+            data.skills.forEach((skill, index) => {
+                const tag = document.createElement('div');
+                tag.className = 'skill-tag';
+                
+                const textNode = document.createTextNode(skill);
+                tag.appendChild(textNode);
+                
+                const removeBtn = document.createElement('span');
+                removeBtn.className = 'remove';
+                removeBtn.innerHTML = '&times;';
+                removeBtn.onclick = () => removeSkill(index);
+                
+                tag.appendChild(removeBtn);
+                container.insertBefore(tag, input);
+            });
+            
+            document.getElementById('skillsBadge').innerText = data.skills.length;
+
+            // Input listener
+            input.onkeydown = (e) => {
+                if (e.key === 'Enter' || e.key === ',') {
+                    e.preventDefault();
+                    const val = input.value.trim().replace(/,/g, '');
+                    if (val && !data.skills.includes(val)) {
+                        data.skills.push(val);
+                        input.value = '';
+                        renderSkillsTags();
+                        updatePreview();
+                    }
+                } else if (e.key === 'Backspace' && input.value === '' && data.skills.length > 0) {
+                    data.skills.pop();
+                    renderSkillsTags();
+                    updatePreview();
+                }
+            };
+        }
+
+        function removeSkill(index) {
+            data.skills.splice(index, 1);
+            renderSkillsTags();
+            updatePreview();
+        }
+
+        // --- Template Picker ---
+        const templates = [
+            { id: 'tpl-5', name: 'Strategist', color: '#0f172a' },
+            { id: 'tpl-2', name: 'Modern', color: '#1e3a8a' },
+            { id: 'tpl-1', name: 'Minimal', color: '#111' },
+            { id: 'tpl-3', name: 'Modern Minimal', color: '#0f172a' },
+            { id: 'tpl-4', name: 'Professional', color: '#222' }
+        ];
+
+        function renderTemplateGrid() {
+            const grid = document.getElementById('template-grid');
+            grid.innerHTML = templates.map(tpl => `
+                <div class="template-card ${data.template === tpl.id ? 'active' : ''}" onclick="selectTemplate('${tpl.id}')">
+                    <div class="template-thumb" style="background: ${tpl.color};">
+                        <div style="flex: 1; background: white; margin: 4px; border-radius: 2px; opacity: 0.9;"></div>
+                        <div style="height: 15px; background: ${tpl.color}; opacity: 0.8;"></div>
+                    </div>
+                    <div class="template-name">${tpl.name}</div>
+                </div>
+            `).join('');
+        }
+
+        function selectTemplate(id) {
+            data.template = id;
+            renderTemplateGrid();
+            updatePreview();
+        }
+
+        // --- Preview Generation ---
+        function formatBullets(text) {
+            if (!text) return '';
+            const lines = text.split('\n').filter(line => line.trim() !== '');
+            if (lines.length === 0) return '';
+            return `<ul>${lines.map(line => `<li>${line}</li>`).join('')}</ul>`;
+        }
+
+        function getSectionHTML(sectionId) {
+            const skillsList = data.skills || [];
+            
+            switch(sectionId) {
+                case 'summary':
+                    return data.summary ? `<h2>Professional Summary</h2><div class="summary">${data.summary}</div>` : '';
+                case 'experience':
+                    if (data.experience.length === 0) return '';
+                    return `<h2>Experience</h2>` + data.experience.map(exp => `
+                        <div class="job">
+                            <div class="job-header">
+                                <div><span class="job-title">${exp.title}</span> - <span class="job-company">${exp.company}</span></div>
+                                <div class="job-dates">${exp.startDate} ${exp.endDate ? '- ' + exp.endDate : ''}</div>
+                            </div>
+                            ${formatBullets(exp.desc)}
+                        </div>
+                    `).join('');
+                case 'education':
+                    if (data.education.length === 0) return '';
+                    return `<h2>Education</h2>` + data.education.map(edu => `
+                        <div class="edu">
+                            <div class="edu-header">
+                                <div><span class="job-title">${edu.degree}</span>, ${edu.school}</div>
+                                <div class="edu-year">${edu.year}</div>
+                            </div>
+                        </div>
+                    `).join('');
+                case 'skills':
+                    if (skillsList.length === 0) return '';
+                    return `<h2>Skills</h2><div class="skills-list">${skillsList.join(', ')}</div>`;
+                case 'links':
+                    if (!data.linkedin && !data.github) return '';
+                    return `<h2>Links</h2><div class="contact-info" style="display:block; text-align:left;">
+                        ${data.linkedin ? `<div><a href="${formatLink(data.linkedin)}" target="_blank" style="color: inherit; text-decoration: none;">${data.linkedin}</a></div>` : ''}
+                        ${data.github ? `<div><a href="${formatLink(data.github)}" target="_blank" style="color: inherit; text-decoration: none;">${data.github}</a></div>` : ''}
+                    </div>`;
+                case 'custom':
+                    if (!data.customSections || data.customSections.length === 0) return '';
+                    return data.customSections.map(sec => `
+                        <h2>${sec.title}</h2>
+                        <div class="job">${formatBullets(sec.content)}</div>
+                    `).join('');
+                default: return '';
+            }
+        }
+
+        // Specific template variations of section rendering
+        function getSectionHTML_Tpl2(sectionId, isLeft) {
+            const skillsList = data.skills || [];
+            const icons = {
+                email: '<svg viewBox="0 0 24 24"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"></path><polyline points="22,6 12,13 2,6"></polyline></svg>',
+                phone: '<svg viewBox="0 0 24 24"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"></path></svg>',
+                loc: '<svg viewBox="0 0 24 24"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path><circle cx="12" cy="10" r="3"></circle></svg>',
+                link: '<svg viewBox="0 0 24 24"><path d="M16 8a6 6 0 0 1 6 6v7h-4v-7a2 2 0 0 0-2-2 2 2 0 0 0-2 2v7h-4v-7a6 6 0 0 1 6-6z"></path><rect x="2" y="9" width="4" height="12"></rect><circle cx="4" cy="4" r="2"></circle></svg>',
+                git: '<svg viewBox="0 0 24 24"><path d="M9 19c-5 1.5-5-2.5-7-3m14 6v-3.87a3.37 3.37 0 0 0-.94-2.61c3.14-.35 6.44-1.54 6.44-7A5.44 5.44 0 0 0 20 4.77 5.07 5.07 0 0 0 19.91 1S18.73.65 16 2.48a13.38 13.38 0 0 0-7 0C6.27.65 5.09 1 5.09 1A5.07 5.07 0 0 0 5 4.77a5.44 5.44 0 0 0-1.5 3.78c0 5.42 3.3 6.61 6.44 7A3.37 3.37 0 0 0 9 18.13V22"></path></svg>'
+            };
+
+            switch(sectionId) {
+                case 'summary':
+                    return data.summary ? `<h2>${isLeft ? 'Profile' : 'Professional Summary'}</h2><div class="summary">${data.summary}</div>` : '';
+                case 'experience':
+                    if (data.experience.length === 0) return '';
+                    return `<h2>Experience</h2>` + data.experience.map(exp => `
+                        <div class="job">
+                            <div class="job-header">
+                                <div><span class="job-title">${exp.title}</span><span class="company-name">${exp.company}</span></div>
+                                <div class="job-dates">${exp.startDate} ${exp.endDate ? '- ' + exp.endDate : ''}</div>
+                            </div>
+                            ${formatBullets(exp.desc)}
+                        </div>
+                    `).join('');
+                case 'education':
+                    if (data.education.length === 0) return '';
+                    return `<h2>Education</h2>` + data.education.map(edu => `
+                        <div class="edu">
+                            <div class="edu-degree">${edu.degree}</div>
+                            <div class="edu-school">${edu.school}</div>
+                            <div class="edu-year">${edu.year}</div>
+                        </div>
+                    `).join('');
+                case 'skills':
+                    if (skillsList.length === 0) return '';
+                    return `<h2>Skills</h2><div class="skills-container">${skillsList.map(skill => `<span class="skill-pill">${skill}</span>`).join('')}</div>`;
+                case 'links':
+                    if (!data.linkedin && !data.github) return '';
+                    return `<h2>Links</h2>` + 
+                        (data.linkedin ? `<div class="contact-item"><div class="contact-icon">${icons.link}</div><a href="${formatLink(data.linkedin)}" target="_blank" style="color: inherit; text-decoration: none;">${data.linkedin}</a></div>` : '') +
+                        (data.github ? `<div class="contact-item"><div class="contact-icon">${icons.git}</div><a href="${formatLink(data.github)}" target="_blank" style="color: inherit; text-decoration: none;">${data.github}</a></div>` : '');
+                case 'custom':
+                    if (!data.customSections || data.customSections.length === 0) return '';
+                    return data.customSections.map(sec => `<h2>${sec.title}</h2><div class="job">${formatBullets(sec.content)}</div>`).join('');
+                default: return '';
+            }
+        }
+
+        function getSectionHTML_Tpl4(sectionId) {
+            const skillsList = data.skills || [];
+            switch(sectionId) {
+                case 'summary':
+                    return data.summary ? `<h2>Summary</h2><div class="summary">${data.summary}</div>` : '';
+                case 'experience':
+                    if (data.experience.length === 0) return '';
+                    return `<h2>Experience</h2>` + data.experience.map(exp => `
+                        <div class="job">
+                            <div class="job-header"><div class="job-title">${exp.title}</div><div class="job-dates">${exp.startDate} ${exp.endDate ? '- ' + exp.endDate : ''}</div></div>
+                            <div class="job-company">${exp.company}</div>
+                            ${formatBullets(exp.desc)}
+                        </div>
+                    `).join('');
+                case 'education':
+                    if (data.education.length === 0) return '';
+                    return `<h2>Education</h2>` + data.education.map(edu => `
+                        <div class="job">
+                            <div class="job-header"><div class="job-title" style="margin-bottom:0;">${edu.degree}</div><div class="job-dates">${edu.year}</div></div>
+                            <div class="job-company">${edu.school}</div>
+                        </div>
+                    `).join('');
+                case 'skills':
+                    if (skillsList.length === 0) return '';
+                    return `<h2>Skills</h2><div class="skills-list"><ul style="margin-left: 0; padding-left: 15px;">${skillsList.map(skill => `<li style="margin-bottom: 4px;">${skill}</li>`).join('')}</ul></div>`;
+                case 'links':
+                    if (!data.linkedin && !data.github) return '';
+                    return `<h2>Links</h2><div style="font-size: 0.9rem;">
+                        ${data.linkedin ? `<div><a href="${formatLink(data.linkedin)}" target="_blank" style="color: inherit; text-decoration: none;">LinkedIn: ${data.linkedin}</a></div>` : ''}
+                        ${data.github ? `<div><a href="${formatLink(data.github)}" target="_blank" style="color: inherit; text-decoration: none;">GitHub: ${data.github}</a></div>` : ''}
+                    </div>`;
+                case 'custom':
+                    if (!data.customSections || data.customSections.length === 0) return '';
+                    return data.customSections.map(sec => `<h2>${sec.title}</h2><div class="job">${formatBullets(sec.content)}</div>`).join('');
+                default: return '';
+            }
+        }
+
+        function getSectionHTML_Tpl5(sectionId) {
+            const skillsList = data.skills || [];
+            switch(sectionId) {
+                case 'experience':
+                    if (data.experience.length === 0) return '';
+                    return `<h2>Experience</h2>` + data.experience.map(exp => `
+                        <div class="job-item">
+                            <div class="job-header">
+                                <span class="job-title">${exp.title}</span>
+                                <span class="job-dates">${exp.startDate} - ${exp.endDate}</span>
+                            </div>
+                            <div class="job-company">${exp.company}</div>
+                            ${formatBullets(exp.desc)}
+                        </div>
+                    `).join('');
+                case 'education':
+                    if (data.education.length === 0) return '';
+                    return `<h2>Education</h2>` + data.education.map(edu => `
+                        <div class="job-item">
+                            <div class="job-header">
+                                <span class="job-title">${edu.degree}</span>
+                                <span class="job-dates">${edu.year}</span>
+                            </div>
+                            <div class="job-company">${edu.school}</div>
+                        </div>
+                    `).join('');
+                case 'skills':
+                    if (skillsList.length === 0) return '';
+                    return `<h2>Skills</h2><div style="display:flex; flex-wrap:wrap; margin-top:10px;">${skillsList.map(s => `<span class="skill-pill">${s}</span>`).join('')}</div>`;
+                case 'links':
+                    if (!data.linkedin && !data.github) return '';
+                    return `<h2>Links</h2>` + 
+                        (data.linkedin ? `<div style="margin-bottom:8px;"><a href="${formatLink(data.linkedin)}" target="_blank" style="color:inherit; text-decoration:none; font-weight:700; border-bottom:1px solid var(--primary);">${data.linkedin}</a></div>` : '') +
+                        (data.github ? `<div><a href="${formatLink(data.github)}" target="_blank" style="color:inherit; text-decoration:none; font-weight:700; border-bottom:1px solid var(--primary);">${data.github}</a></div>` : '');
+                case 'custom':
+                    if (!data.customSections || data.customSections.length === 0) return '';
+                    return data.customSections.map(sec => `<h2>${sec.title}</h2><div class="job-item">${formatBullets(sec.content)}</div>`).join('');
+                default: return '';
+            }
+        }
+
+        function updatePreview() {
+            saveState();
+            renderSectionsConfig();
+            const template = data.template || 'tpl-2';
+            const density = document.getElementById('layoutDensity').value;
+            const container = document.getElementById('resume-preview');
+            
+            container.className = 'resume-container ' + template + ' ' + density;
+            
+            const fontFamily = document.getElementById('fontFamily').value;
+            const bodySize = document.getElementById('bodySize').value;
+            const headingSize = document.getElementById('headingSize').value;
+            
+            container.style.setProperty('--font-family', fontFamily);
+            container.style.setProperty('--body-size', bodySize + 'px');
+            container.style.setProperty('--heading-size', headingSize + 'px');
+            container.style.setProperty('--heading-color', data.headingColor || '#0f172a');
+            container.style.setProperty('--body-color', data.bodyColor || '#334155');
+            container.style.setProperty('--muted-color', data.mutedColor || '#64748b');
+            container.style.setProperty('--link-color', data.linkColor || '#2563eb');
+            container.style.fontFamily = fontFamily;
+            container.style.color = 'var(--body-color)';
+
+            const getInitials = (name) => {
+                if (!name) return 'R';
+                return name.split(' ').map(n => n[0]).join('').substring(0, 2).toUpperCase();
+            };
+
+            let html = '';
+
+            if (template === 'tpl-5') {
+                const leftSections = data.sectionsConfig
+                    .filter(s => s.visible && s.column === 'left' && !['experience','summary'].includes(s.id))
+                    .map(s => `<div><div class="contact-label">${s.title}</div><div class="contact-value">${getSectionHTML_Tpl5(s.id)}</div></div>`)
+                    .join('');
+                
+                const rightSections = data.sectionsConfig
+                    .filter(s => s.visible && s.column === 'right')
+                    .map(s => getSectionHTML_Tpl5(s.id))
+                    .join('');
+
+                html = `
+                <div class="tpl-5">
+                    <div class="left-col">
+                        ${data.photo ? `<img src="${data.photo}" style="width:120px;height:120px;border-radius:50%;margin-bottom:30px;border:4px solid rgba(255,255,255,0.1);">` : ''}
+                        <div class="contact-item">
+                            <div class="contact-label">Email</div><div class="contact-value">${data.email}</div>
+                        </div>
+                        <div class="contact-item">
+                            <div class="contact-label">Phone</div><div class="contact-value">${data.phone}</div>
+                        </div>
+                        <div class="contact-item">
+                            <div class="contact-label">Location</div><div class="contact-value">${data.location}</div>
+                        </div>
+                        ${leftSections}
+                    </div>
+                    <div class="right-col">
+                        <h1>${data.fullName}</h1>
+                        <div class="headline">${data.headline}</div>
+                        <div class="summary-box">${data.summary}</div>
+                        ${rightSections}
+                        ${data.sectionsConfig.filter(s => s.visible && s.id === 'experience').map(s => getSectionHTML_Tpl5('experience')).join('')}
+                    </div>
+                </div>`;
+            }
+            else if (template === 'tpl-1' || template === 'tpl-3') {
+                const sectionsHTML = data.sectionsConfig
+                    .filter(s => s.visible)
+                    .map(s => getSectionHTML(s.id))
+                    .join('');
+                
+                if (template === 'tpl-1') {
+                    html = `
+                    <div style="text-align: center; margin-bottom: 20px;">
+                        ${data.photo ? `<img src="${data.photo}" class="profile-photo" alt="Profile" style="width: 100px; height: 100px; border-radius: 50%; object-fit: cover; margin-bottom: 10px;">` : ''}
+                        <h1>${data.fullName}</h1>
+                        ${data.headline ? `<div class="headline">${data.headline}</div>` : ''}
+                    </div>
+                    <div class="contact-info">
+                        ${data.email ? `<span>${data.email}</span>` : ''}
+                        ${data.phone ? `<span>|</span><span>${data.phone}</span>` : ''}
+                        ${data.location ? `<span>|</span><span>${data.location}</span>` : ''}
+                    </div>
+                    ${sectionsHTML}
+                    `;
+                } else {
+                    html = `
+                    <div class="header">
+                        ${data.photo ? `<img src="${data.photo}" class="profile-photo" alt="Profile">` : ''}
+                        <div class="header-text">
+                            <h1>${data.fullName}</h1>
+                            ${data.headline ? `<div class="headline">${data.headline}</div>` : ''}
+                            <div class="contact-info">
+                                ${data.email ? `<span>${data.email}</span>` : ''}
+                                ${data.phone ? `<span>• ${data.phone}</span>` : ''}
+                                ${data.location ? `<span>• ${data.location}</span>` : ''}
+                            </div>
+                        </div>
+                    </div>
+                    ${sectionsHTML}
+                    `;
+                }
+            }
+            else if (template === 'tpl-2') {
+                const leftHTML = data.sectionsConfig
+                    .filter(s => s.visible && s.column === 'left')
+                    .map(s => getSectionHTML_Tpl2(s.id, true))
+                    .join('');
+                const rightHTML = data.sectionsConfig
+                    .filter(s => s.visible && s.column === 'right')
+                    .map(s => getSectionHTML_Tpl2(s.id, false))
+                    .join('');
+                const icons = {
+                    email: '<svg viewBox="0 0 24 24"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"></path><polyline points="22,6 12,13 2,6"></polyline></svg>',
+                    phone: '<svg viewBox="0 0 24 24"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"></path></svg>',
+                    loc: '<svg viewBox="0 0 24 24"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path><circle cx="12" cy="10" r="3"></circle></svg>'
+                };
+
+                html = `
+                <div class="left-col">
+                    ${data.photo ? `<img src="${data.photo}" alt="Profile" style="width: 120px; height: 120px; border-radius: 50%; object-fit: cover; margin-bottom: 30px; border: 3px solid rgba(255,255,255,0.4);">` : `<div class="initials-circle">${getInitials(data.fullName)}</div>`}
+                    <h2>Contact</h2>
+                    ${data.email ? `<div class="contact-item"><div class="contact-icon">${icons.email}</div><span>${data.email}</span></div>` : ''}
+                    ${data.phone ? `<div class="contact-item"><div class="contact-icon">${icons.phone}</div><span>${data.phone}</span></div>` : ''}
+                    ${data.location ? `<div class="contact-item"><div class="contact-icon">${icons.loc}</div><span>${data.location}</span></div>` : ''}
+                    ${leftHTML}
+                </div>
+                <div class="right-col">
+                    <h1>${data.fullName}</h1>
+                    ${data.headline ? `<div class="headline">${data.headline}</div>` : ''}
+                    ${rightHTML}
+                </div>
+                `;
+            }
+            else if (template === 'tpl-4') {
+                const leftHTML = data.sectionsConfig
+                    .filter(s => s.visible && s.column === 'left')
+                    .map(s => getSectionHTML_Tpl4(s.id))
+                    .join('');
+                const rightHTML = data.sectionsConfig
+                    .filter(s => s.visible && s.column === 'right')
+                    .map(s => getSectionHTML_Tpl4(s.id))
+                    .join('');
+
+                html = `
+                <div class="header">
+                    ${data.photo ? `<img src="${data.photo}" class="profile-photo" alt="Profile">` : ''}
+                    <h1>${data.fullName}</h1>
+                    ${data.headline ? `<div class="headline">${data.headline}</div>` : ''}
+                    <div class="contact-info">
+                        ${data.email ? `<span>${data.email}</span>` : ''}
+                        ${data.phone ? `<span>| ${data.phone}</span>` : ''}
+                        ${data.location ? `<span>| ${data.location}</span>` : ''}
+                    </div>
+                </div>
+                <div class="content-grid">
+                    <div class="left-col">${leftHTML}</div>
+                    <div class="right-col">${rightHTML}</div>
+                </div>
+                `;
+            }
+
+            container.innerHTML = DOMPurify.sanitize(html, { ADD_ATTR: ['target'] });
+        }
+
+        // --- PDF Generation ---
+        async function downloadPDF() {
+            const btn = document.getElementById('download-btn');
+            const originalText = btn.innerHTML;
+            btn.innerHTML = 'Generating PDF...';
+            btn.disabled = true;
+
+            const element = document.getElementById('resume-preview');
+            const fileName = data.fullName ? `${data.fullName.replace(/\s+/g, '_')}_Resume.pdf` : 'Resume.pdf';
+
+            try {
+                // Multi-page Pagination Logic
+                const pxPageHeight = element.offsetWidth * 1.414; // A4 aspect ratio
+                const blocks = element.querySelectorAll('h2, .job, .edu, .summary, .skills-list, .contact-item, .contact-info, .skills-container');
+                const originalMargins = [];
+
+                // Detect and fix cuts
+                blocks.forEach(block => {
+                    const rect = block.getBoundingClientRect();
+                    const containerRect = element.getBoundingClientRect();
+                    const relativeTop = rect.top - containerRect.top;
+                    const relativeBottom = rect.bottom - containerRect.top;
+
+                    const pageAtTop = Math.floor(relativeTop / pxPageHeight);
+                    const pageAtBottom = Math.floor(relativeBottom / pxPageHeight);
+
+                    if (pageAtTop !== pageAtBottom) {
+                        const pushAmount = (pxPageHeight * pageAtBottom) - relativeTop;
+                        originalMargins.push({ el: block, margin: block.style.marginTop });
+                        block.style.marginTop = (pushAmount + 20) + 'px'; // +20px for safety
+                    }
+                });
+
+                const canvas = await html2canvas(element, {
+                    scale: 2,
+                    useCORS: true,
+                    logging: false,
+                    backgroundColor: "#ffffff",
+                    windowWidth: element.scrollWidth,
+                    windowHeight: element.scrollHeight
+                });
+
+                // Restore original styles
+                originalMargins.forEach(m => m.el.style.marginTop = m.margin);
+
+                const { jsPDF } = window.jspdf;
+                const pdf = new jsPDF('p', 'mm', 'a4');
+                const pdfWidth = pdf.internal.pageSize.getWidth();
+                const pdfHeight = pdf.internal.pageSize.getHeight();
+                
+                const imgData = canvas.toDataURL('image/jpeg', 1.0);
+                const canvasWidth = canvas.width;
+                const canvasPageHeight = (canvasWidth * pdfHeight) / pdfWidth;
+                
+                let heightLeft = canvas.height;
+                let position = 0;
+                let page = 1;
+
+                // Add first page
+                pdf.addImage(imgData, 'JPEG', 0, position, pdfWidth, (canvas.height * pdfWidth) / canvasWidth);
+                heightLeft -= canvasPageHeight;
+
+                // Add subsequent pages if needed
+                while (heightLeft > 0) {
+                    position = -(page * pdfHeight);
+                    pdf.addPage();
+                    pdf.addImage(imgData, 'JPEG', 0, position, pdfWidth, (canvas.height * pdfWidth) / canvasWidth);
+                    heightLeft -= canvasPageHeight;
+                    page++;
+                }
+
+                pdf.save(fileName);
+            } catch (error) {
+                console.error('PDF generation failed:', error);
+                alert('An error occurred while generating the PDF. Please try again.');
+            } finally {
+                btn.innerHTML = originalText;
+                btn.disabled = false;
+            }
+        }
+
+        // --- Drag & Drop Helper ---
+        let _dragSrc = { arr: null, idx: null, renderFn: null };
+
+        function initDragDrop(containerId, dataArr, renderFn) {
+            const container = document.getElementById(containerId);
+            if (!container) return;
+
+            // Destroy existing instance if it exists
+            if (container.sortableInstance) {
+                container.sortableInstance.destroy();
+            }
+
+            container.sortableInstance = new Sortable(container, {
+                animation: 150,
+                handle: '.drag-handle',
+                ghostClass: 'dragging',
+                onEnd: function (evt) {
+                    const oldIndex = evt.oldIndex;
+                    const newIndex = evt.newIndex;
+                    
+                    if (oldIndex === newIndex) return;
+
+                    // Move item in array
+                    const movedItem = dataArr.splice(oldIndex, 1)[0];
+                    dataArr.splice(newIndex, 0, movedItem);
+
+                    // Re-render, save and update preview
+                    renderFn();
+                    saveState();
+                    updatePreview();
+                }
+            });
+        }
+
+        // --- Accent Color Helpers ---
+        function adjustColor(hex, amount) {
+            let r = parseInt(hex.slice(1, 3), 16);
+            let g = parseInt(hex.slice(3, 5), 16);
+            let b = parseInt(hex.slice(5, 7), 16);
+            r = Math.max(0, Math.min(255, r + amount));
+            g = Math.max(0, Math.min(255, g + amount));
+            b = Math.max(0, Math.min(255, b + amount));
+            return '#' + [r, g, b].map(x => x.toString(16).padStart(2, '0')).join('');
+        }
+
+        function applyRootAccent(color) {
+            if (!color || !/^#[0-9a-fA-F]{6}$/.test(color)) return;
+            document.documentElement.style.setProperty('--primary', color);
+            document.documentElement.style.setProperty('--primary-hover', adjustColor(color, -20));
+            
+            const dark = adjustColor(color, -30);
+            const light = adjustColor(color, 55);
+            document.documentElement.style.setProperty('--primary-dark', dark);
+            document.documentElement.style.setProperty('--primary-light', light);
+            
+            // Extract RGB for translucent effects
+            const r = parseInt(color.slice(1, 3), 16);
+            const g = parseInt(color.slice(3, 5), 16);
+            const b = parseInt(color.slice(5, 7), 16);
+            document.documentElement.style.setProperty('--primary-rgb', `${r}, ${g}, ${b}`);
+        }
+
+        function setAccentColor(color, swatchEl) {
+            data.accentColor = color;
+            document.getElementById('accentColorPicker').value = color;
+            document.querySelectorAll('.color-swatch').forEach(s => s.classList.remove('active'));
+            if (swatchEl) swatchEl.classList.add('active');
+            applyRootAccent(color);
+            saveState();
+            updatePreview();
+        }
+
+        // --- Sidebar Resize ---
+        function initSidebarResize() {
+            const sidebar = document.querySelector('.sidebar');
+            const resizer = document.getElementById('sidebar-resizer');
+            let isResizing = false;
+
+            const savedWidth = localStorage.getItem('sidebarWidth');
+            if (savedWidth) {
+                sidebar.style.width = savedWidth + 'px';
+            }
+
+            resizer.addEventListener('mousedown', (e) => {
+                isResizing = true;
+                document.body.style.cursor = 'col-resize';
+                resizer.classList.add('resizing');
+                e.preventDefault();
+            });
+
+            window.addEventListener('mousemove', (e) => {
+                if (!isResizing) return;
+                
+                let newWidth = e.clientX;
+                if (newWidth < 320) newWidth = 320;
+                if (newWidth > 600) newWidth = 600;
+                
+                sidebar.style.width = newWidth + 'px';
+                localStorage.setItem('sidebarWidth', newWidth);
+            });
+
+            window.addEventListener('mouseup', () => {
+                if (isResizing) {
+                    isResizing = false;
+                    document.body.style.cursor = 'default';
+                    resizer.classList.remove('resizing');
+                }
+            });
+        }
+
+        // Run on load
+        window.onload = () => {
+            initForm();
+            initKeyboardShortcuts();
+        };
+    </script>
+</body>
+</html>
